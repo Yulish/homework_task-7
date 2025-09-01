@@ -11,6 +11,7 @@ from django.template.loader import render_to_string
 from django.core.mail import EmailMultiAlternatives, send_mail, mail_admins, mail_managers
 from django.dispatch import receiver
 from django.core.exceptions import ValidationError
+from News_Portal.tasks import send_notifications
 
 @receiver(user_logged_in)
 def on_user_logged_in(request, user, **kwargs):
@@ -26,22 +27,22 @@ def create_author(sender, instance, created, **kwargs):
     if created:
         Author.objects.create(user=instance)
 
-def send_notifications(preview, pk, title, post_type, subscribers):
-    if post_type == 'news':
-        html_content = render_to_string('news/post_created_email.html',
-                                        {'text': preview, 'link': f'{settings.SITE_URL}/news/{pk}'})
-    else:
-        html_content = render_to_string('articles/article_created_email.html',
-                                        {'text': preview, 'link': f'{settings.SITE_URL}/articles/{pk}'})
-
-    msg = EmailMultiAlternatives(
-        subject=title,
-        body='',
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        to=subscribers,
-    )
-    msg.attach_alternative(html_content, 'text/html')
-    msg.send()
+# def send_notifications(preview, pk, title, post_type, subscribers):
+#     if post_type == 'news':
+#         html_content = render_to_string('news/post_created_email.html',
+#                                         {'text': preview, 'link': f'{settings.SITE_URL}/news/{pk}'})
+#     else:
+#         html_content = render_to_string('articles/article_created_email.html',
+#                                         {'text': preview, 'link': f'{settings.SITE_URL}/articles/{pk}'})
+#
+#     msg = EmailMultiAlternatives(
+#         subject=title,
+#         body='',
+#         from_email=settings.DEFAULT_FROM_EMAIL,
+#         to=subscribers,
+#     )
+#     msg.attach_alternative(html_content, 'text/html')
+#     msg.send()
 
 
 @receiver(m2m_changed, sender=PostCategory)
@@ -55,7 +56,7 @@ def notify_about_new_post(sender, instance, **kwargs):
             subscribers = cat.subscribers.all()
             subscribers_emails.extend(s.email for s in subscribers)
 
-        send_notifications(instance.preview(), instance.pk, instance.post_head, instance.post_type, subscribers_emails)
+        send_notifications.delay(instance.preview(), instance.pk, instance.post_head, instance.post_type, subscribers_emails)
 
 
 
